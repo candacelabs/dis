@@ -38,6 +38,7 @@ message CommandSpec {
 // | init       | init             | false        | false        | scaffold.Init       |
 // | up         | up               | true         | true         | manager.Up          |
 // | down       | down             | true         | true         | manager.Down        |
+// | clean      | clean            | true         | true         | manager.Clean       |
 // | run        | run [command...] | true         | true         | proxy.RunCommand    |
 // | shell      | shell            | true         | true         | proxy.InteractiveShell |
 // | status     | status           | true         | true         | manager.Status      |
