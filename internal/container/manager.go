@@ -155,16 +155,23 @@ func (m *Manager) Up(ctx context.Context) error {
 		WorkingDir:   m.config.WorkspaceDir,
 		Env:          env,
 		ExposedPorts: portSet,
-		Labels: map[string]string{
-			"dis.managed": "true",
-			"dis.project": m.config.ProjectName,
-		},
+		Labels:       m.config.managedLabels(),
 	}
 
 	hostCfg := &containertypes.HostConfig{
 		Mounts:       mounts,
 		PortBindings: portMap,
 		Tmpfs:        tmpfsMounts(m.config.Tmpfs),
+	}
+
+	// Give Docker's implicit VOLUME mounts project labels before creation.
+	// Once down removes the container, Docker cannot tell us who mounted them.
+	image, _, err := m.client.ImageInspectWithRaw(ctx, m.config.ImageName)
+	if err != nil && !errdefs.IsNotFound(err) {
+		return fmt.Errorf("failed to inspect image volumes: %w", err)
+	}
+	if image.Config != nil {
+		addImageVolumes(hostCfg, image.Config.Volumes, containerCfg.Labels)
 	}
 
 	resp, err := m.client.ContainerCreate(ctx, containerCfg, hostCfg, nil, nil, m.config.ContainerName)
@@ -203,13 +210,17 @@ func (m *Manager) Up(ctx context.Context) error {
 
 // Down stops and removes the container. Idempotent — no error if not found.
 func (m *Manager) Down(ctx context.Context) error {
+	return m.down(ctx, m.config.ContainerName, false)
+}
+
+func (m *Manager) down(ctx context.Context, id string, removeVolumes bool) error {
 	timeout := 10
-	err := m.client.ContainerStop(ctx, m.config.ContainerName, containertypes.StopOptions{Timeout: &timeout})
+	err := m.client.ContainerStop(ctx, id, containertypes.StopOptions{Timeout: &timeout})
 	if err != nil && !errdefs.IsNotFound(err) {
 		return fmt.Errorf("failed to stop container: %w", err)
 	}
 
-	err = m.client.ContainerRemove(ctx, m.config.ContainerName, containertypes.RemoveOptions{Force: true})
+	err = m.client.ContainerRemove(ctx, id, containertypes.RemoveOptions{Force: true, RemoveVolumes: removeVolumes})
 	if err != nil && !errdefs.IsNotFound(err) {
 		return fmt.Errorf("failed to remove container: %w", err)
 	}
@@ -448,7 +459,9 @@ func (m *Manager) assembleMounts() ([]mount.Mount, []string, error) {
 	allEnv = append(allEnv, ghEnv...)
 
 	// 4. Shell history volume.
-	allMounts = append(allMounts, forward.HistoryVolume(m.config.ProjectName, m.config.Shell))
+	history := forward.HistoryVolume(m.config.ProjectName, m.config.Shell)
+	history.VolumeOptions = &mount.VolumeOptions{Labels: m.config.managedLabels()}
+	allMounts = append(allMounts, history)
 
 	// 5. Extra mounts from config.
 	for _, em := range m.config.ExtraMounts {
