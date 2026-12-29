@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path"
 
-	"github.com/candacelabs/dis/internal/forward"
 	"github.com/docker/docker/api/types"
 	containertypes "github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/filters"
@@ -72,18 +71,6 @@ func (m *Manager) Clean(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("failed to list project volumes: %w", err)
 	}
-	// Older versions gave history a fixed name but no labels. Require a
-	// matching dis image before considering that legacy volume.
-	if hasImage {
-		name := forward.HistoryVolume(cfg.ProjectName, cfg.Shell).Source
-		history, err := m.client.VolumeInspect(ctx, name)
-		if err != nil && !errdefs.IsNotFound(err) {
-			return fmt.Errorf("failed to inspect shell history: %w", err)
-		}
-		if err == nil && len(history.Labels) == 0 {
-			volumes.Volumes = append(volumes.Volumes, &history)
-		}
-	}
 	for _, v := range volumes.Volumes {
 		if err := m.client.VolumeRemove(ctx, v.Name, false); err != nil && !errdefs.IsNotFound(err) {
 			return fmt.Errorf("failed to remove volume %s: %w", v.Name, err)
@@ -91,7 +78,7 @@ func (m *Manager) Clean(ctx context.Context) error {
 	}
 
 	if hasImage {
-		_, err = m.client.ImageRemove(ctx, cfg.ImageName, types.ImageRemoveOptions{PruneChildren: true})
+		_, err = m.client.ImageRemove(ctx, cfg.ImageName, types.ImageRemoveOptions{})
 		if err != nil && !errdefs.IsNotFound(err) {
 			return fmt.Errorf("failed to remove image %s: %w", cfg.ImageName, err)
 		}

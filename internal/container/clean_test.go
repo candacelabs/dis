@@ -45,6 +45,9 @@ var _ = Describe("project cleanup", func() {
 				} else {
 					Expect(r.URL.Query()).NotTo(HaveKey("force"))
 				}
+				if strings.HasPrefix(path, "/images/") {
+					Expect(r.URL.Query().Get("noprune")).To(Equal("1"))
+				}
 			}
 			return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(response)),
 				Header: http.Header{"Content-Type": {"application/json"}}}, nil
@@ -73,7 +76,6 @@ var _ = Describe("project cleanup", func() {
 		expect("GET", "/containers/dis-demo-dev/json", 404, missing)
 		expect("GET", "/images/dis-demo/json", 200, image)
 		expect("GET", "/volumes", 200, `{"Volumes":[{"Name":"first"},{"Name":"second"},{"Name":"dis-demo-history"}]}`)
-		expect("GET", "/volumes/dis-demo-history", 200, `{"Name":"dis-demo-history","Labels":{"dis.project":"demo","dis.managed":"true"}}`)
 		expect("DELETE", "/volumes/first", 404, missing)
 		expect("DELETE", "/volumes/second", 204, "")
 		expect("DELETE", "/volumes/dis-demo-history", 204, "")
@@ -97,11 +99,18 @@ var _ = Describe("project cleanup", func() {
 		Expect(manager.Clean(ctx)).To(MatchError(ContainSubstring("unrelated image")))
 	})
 
-	It("surfaces an in-use legacy history volume without forcing its removal", func(ctx SpecContext) {
+	It("leaves an unlabeled history volume alone even when the project image exists", func(ctx SpecContext) {
 		expect("GET", "/containers/dis-demo-dev/json", 404, missing)
 		expect("GET", "/images/dis-demo/json", 200, image)
 		expect("GET", "/volumes", 200, `{"Volumes":[]}`)
-		expect("GET", "/volumes/dis-demo-history", 200, `{"Name":"dis-demo-history"}`)
+		expect("DELETE", "/images/dis-demo", 200, "[]")
+		Expect(manager.Clean(ctx)).To(Succeed())
+	})
+
+	It("surfaces an in-use managed history volume without forcing its removal", func(ctx SpecContext) {
+		expect("GET", "/containers/dis-demo-dev/json", 404, missing)
+		expect("GET", "/images/dis-demo/json", 200, image)
+		expect("GET", "/volumes", 200, `{"Volumes":[{"Name":"dis-demo-history","Labels":{"dis.project":"demo","dis.managed":"true"}}]}`)
 		expect("DELETE", "/volumes/dis-demo-history", 409, `{"message":"volume in use"}`)
 		Expect(manager.Clean(ctx)).To(MatchError(ContainSubstring("volume in use")))
 	})

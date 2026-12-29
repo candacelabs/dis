@@ -60,8 +60,8 @@ message UpSpec {
 //   4. Do NOT remove image or volumes
 message DownSpec {}
 
-// Clean stops and removes the project container, removes the project image tag
-// and deletes its shell history volume and project-labeled anonymous volumes.
+// Clean removes the project container and its anonymous volumes, the project
+// image tag and project-labeled volumes including shell history.
 // Missing resources are ignored, so Clean also works after Down.
 //   func (m *Manager) Clean(ctx context.Context) error
 message CleanSpec {}

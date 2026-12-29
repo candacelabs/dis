@@ -8,8 +8,8 @@ import (
 
 var cleanCmd = &cobra.Command{
 	Use:   "clean",
-	Short: "Remove the project container, image, shell history and managed volumes",
-	Long:  "Permanently delete this project's dev container, image tag, shell history and managed volumes. Works after dis down. Host files are preserved.",
+	Short: "Remove the project container, image tag and managed volumes",
+	Long:  "Permanently delete the dev container, its anonymous volumes, the project image tag and volumes labeled by dis for this project, including shell history. Works after dis down. Host files are preserved.",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cfg := mustResolveConfig()
