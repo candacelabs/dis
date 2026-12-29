@@ -37,6 +37,7 @@ import "forward.proto";
 //      - Port bindings from config
 //      - Env vars from config + forwarding
 //      - Git/SSH/history mounts from forwarding
+//      - Project labels on anonymous volumes declared by the image
 //      - Extra mounts from config
 //      - Shell from config
 //   6. Start container
@@ -58,6 +59,12 @@ message UpSpec {
 //   3. Remove container
 //   4. Do NOT remove image or volumes
 message DownSpec {}
+
+// Clean removes the project container and its anonymous volumes, the project
+// image tag and project-labeled volumes including shell history.
+// Missing resources are ignored, so Clean also works after Down.
+//   func (m *Manager) Clean(ctx context.Context) error
+message CleanSpec {}
 
 // Exec runs a command inside the running container.
 //

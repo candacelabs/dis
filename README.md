@@ -150,12 +150,29 @@ No labels? Sensible defaults. `dis` works with a bare Dockerfile.
 |---------|-------------|
 | `dis init` | Scaffold `.dis/Dockerfile` + `Justfile` for your project |
 | `dis up` | Build (if needed) and start the dev container |
-| `dis down` | Stop and remove the container |
+| `dis down` | Stop and remove the container, keeping the image and volumes |
+| `dis clean` | Remove the project container, image tag and managed volumes |
 | `dis run <cmd>` | Execute a command inside the container |
 | `dis shell` | Open an interactive shell in the container |
 | `dis status` | Show container state, ports, mounts |
 | `dis rebuild` | Force rebuild the image and restart |
 | `dis logs` | Show container logs (`-f` to follow) |
+
+### Clean up a project
+
+Run `dis clean` from the project directory, either on its own or after `dis down`.
+It stops and removes the container if present and removes the project image tag.
+**It permanently deletes data in the container's anonymous volumes and in
+volumes that `dis up` labeled for this project, including shell history.**
+
+```bash
+dis clean
+```
+
+You can run it again safely. It leaves your workspace and other bind mounts
+untouched and never runs a global Docker prune. Older versions of `dis` left
+volumes unlabeled. Clean preserves those shell history volumes and any
+unlabeled anonymous volumes left behind by `dis down`.
 
 ## What dis is NOT
 
