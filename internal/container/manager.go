@@ -419,7 +419,7 @@ func (m *Manager) NeedsRebuild(ctx context.Context) (bool, string, error) {
 	return false, "", nil
 }
 
-// IsRunning checks the runtime before up, run or shell reuses a container.
+// IsRunning checks the runtime and read-only mounts before reusing a container.
 func (m *Manager) IsRunning(ctx context.Context) (bool, error) {
 	info, err := m.client.ContainerInspect(ctx, m.config.ContainerName)
 	if err != nil {
@@ -434,6 +434,23 @@ func (m *Manager) IsRunning(ctx context.Context) (bool, error) {
 	}
 	if want := m.config.Runtime; want != "" && (info.HostConfig == nil || info.HostConfig.Runtime != want) {
 		return false, fmt.Errorf("%s is not using Docker runtime %q. Run 'dis down' and 'dis up' to recreate it", m.config.ContainerName, want)
+	}
+	required := make(map[string]bool)
+	if m.config.WorkspaceRO {
+		required[filepath.Clean(m.config.WorkspaceDir)] = true
+	}
+	for _, extra := range m.config.ExtraMounts {
+		if extra.ReadOnly {
+			required[filepath.Clean(extra.Target)] = true
+		}
+	}
+	for _, actual := range info.Mounts {
+		if !actual.RW {
+			delete(required, filepath.Clean(actual.Destination))
+		}
+	}
+	for target := range required {
+		return false, fmt.Errorf("%s needs a read-only mount at %s. Run 'dis down' and 'dis up' to recreate it", m.config.ContainerName, target)
 	}
 	return true, nil
 }
@@ -483,20 +500,19 @@ func (m *Manager) assembleMounts() ([]mount.Mount, []string, error) {
 
 	// 5. Extra mounts from config.
 	for _, em := range m.config.ExtraMounts {
-		kind := mount.TypeBind
+		spec := mount.Mount{Type: mount.TypeBind, Source: em.Source, Target: em.Target, ReadOnly: em.ReadOnly}
 		if strings.HasPrefix(em.Source, "./") {
-			em.Source = filepath.Join(projectRoot, em.Source)
+			spec.Source = filepath.Join(projectRoot, em.Source)
 		} else if em.Source != "" && !strings.Contains(em.Source, "/") {
 			// Explicit volume names can refer to data owned by another project.
 			// Leave them out of dis clean's managed volumes.
-			kind = mount.TypeVolume
+			spec.Type = mount.TypeVolume
+			if em.ReadOnly {
+				// Docker otherwise seeds an empty volume from the image before mounting it.
+				spec.VolumeOptions = &mount.VolumeOptions{NoCopy: true}
+			}
 		}
-		allMounts = append(allMounts, mount.Mount{
-			Type:     kind,
-			Source:   em.Source,
-			Target:   em.Target,
-			ReadOnly: em.ReadOnly,
-		})
+		allMounts = append(allMounts, spec)
 	}
 
 	return allMounts, allEnv, nil

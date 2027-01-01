@@ -54,3 +54,23 @@ var _ = Describe("Docker runtime selection", func() {
 		Expect(manager.Up(ctx)).To(Succeed())
 	})
 })
+
+var _ = Describe("Read-only mounts", func() {
+	It("requires recreation if an existing container lacks the requested protections", func(ctx SpecContext) {
+		info := types.ContainerJSON{
+			ContainerJSONBase: &types.ContainerJSONBase{State: &types.ContainerState{Running: true}},
+			Mounts:            []types.MountPoint{{Destination: "/workspace", RW: true}},
+		}
+		docker := &mockDockerClient{
+			containerInspectFn: func(context.Context, string) (types.ContainerJSON, error) { return info, nil },
+		}
+		cfg := &Config{WorkspaceDir: "/workspace", WorkspaceRO: true}
+		manager := NewManagerWithClient(cfg, docker)
+		Expect(manager.Up(ctx)).To(MatchError(ContainSubstring("read-only mount at /workspace")))
+		info.Mounts[0].RW = false
+		cfg.ExtraMounts = []Mount{{Source: "files", Target: "/files", ReadOnly: true}}
+		Expect(manager.Up(ctx)).To(MatchError(ContainSubstring("read-only mount at /files")))
+		info.Mounts = append(info.Mounts, types.MountPoint{Destination: "/files"})
+		Expect(manager.Up(ctx)).To(Succeed())
+	})
+})

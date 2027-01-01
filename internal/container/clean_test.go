@@ -141,7 +141,8 @@ var _ = Describe("Explicit dis.mounts", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(mounts).To(ContainElements(
 			mount.Mount{Type: mount.TypeBind, Source: "/project", Target: "/workspace", ReadOnly: true},
-			mount.Mount{Type: mount.TypeVolume, Source: "project_data", Target: "/data", ReadOnly: true},
+			mount.Mount{Type: mount.TypeVolume, Source: "project_data", Target: "/data", ReadOnly: true,
+				VolumeOptions: &mount.VolumeOptions{NoCopy: true}},
 			mount.Mount{Type: mount.TypeBind, Source: "/project/socket", Target: "/workspace/socket"},
 		))
 		host := &containertypes.HostConfig{Mounts: mounts}
