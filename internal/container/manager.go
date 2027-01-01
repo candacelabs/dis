@@ -44,6 +44,7 @@ type Config struct {
 	DockerfilePath string // e.g., "/path/to/project/.dis/Dockerfile"
 	WorkspaceDir   string // default "/workspace"
 	Runtime        string // Docker runtime name
+	Annotations    map[string]string
 	Ports          []int
 	EnvVars        []EnvVar
 	ExtraMounts    []Mount
@@ -162,6 +163,7 @@ func (m *Manager) Up(ctx context.Context) error {
 
 	hostCfg := &containertypes.HostConfig{
 		Runtime:      m.config.Runtime,
+		Annotations:  m.config.Annotations,
 		Mounts:       mounts,
 		PortBindings: portMap,
 		Tmpfs:        tmpfsMounts(m.config.Tmpfs),

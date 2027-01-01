@@ -13,9 +13,10 @@ import (
 // DisConfig is the fully resolved configuration for a dis project.
 type DisConfig struct {
 	ProjectName    string
-	DockerfilePath string // always ".dis/Dockerfile"
-	WorkspaceDir   string // default "/workspace"
-	Runtime        string // empty selects the Docker daemon's default
+	DockerfilePath string            // always ".dis/Dockerfile"
+	WorkspaceDir   string            // default "/workspace"
+	Runtime        string            // empty selects the Docker daemon's default
+	Annotations    map[string]string // OCI runtime annotations
 	Ports          []int
 	EnvVars        []EnvVar
 	ExtraMounts    []Mount
@@ -66,6 +67,14 @@ func ResolveConfig(projectRoot string) (*DisConfig, error) {
 	}
 
 	// Apply label overrides
+	for label, value := range labels {
+		if key, ok := strings.CutPrefix(label, "dis.annotation."); ok && key != "" {
+			if cfg.Annotations == nil {
+				cfg.Annotations = make(map[string]string)
+			}
+			cfg.Annotations[key] = value
+		}
+	}
 	if v, ok := labels["dis.shell"]; ok && v != "" {
 		cfg.Shell = v
 	}

@@ -18,6 +18,9 @@ var _ = Describe("Docker runtime selection", func() {
 		dir := filepath.Join(GinkgoT().TempDir(), ".dis")
 		Expect(os.Mkdir(dir, 0o755)).To(Succeed())
 		cfg := &Config{DockerfilePath: filepath.Join(dir, "Dockerfile"), Runtime: runtime}
+		if runtime == "runsc" {
+			cfg.Annotations = map[string]string{"dev.gvisor.flag.host-uds": "open"}
+		}
 		Expect(os.WriteFile(cfg.DockerfilePath, []byte("FROM alpine\n"), 0o644)).To(Succeed())
 		var created *containertypes.HostConfig
 		docker := &mockDockerClient{
@@ -29,6 +32,7 @@ var _ = Describe("Docker runtime selection", func() {
 		}
 		Expect(NewManagerWithClient(cfg, docker).Up(ctx)).To(Succeed())
 		Expect(created.Runtime).To(Equal(runtime))
+		Expect(created.Annotations).To(Equal(cfg.Annotations))
 	}, Entry("daemon default", ""), Entry("gVisor", "runsc"))
 
 	It("reports the actual runtime and refuses reuse on a mismatch", func(ctx SpecContext) {

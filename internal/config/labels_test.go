@@ -23,6 +23,17 @@ var _ = Describe("Dockerfile labels", func() {
 		Expect(resolve("FROM ubuntu\nLABEL dis.runtime=\"runsc\"\n").Runtime).To(Equal("runsc"))
 	})
 
+	It("passes only explicitly prefixed annotations to the runtime", func() {
+		cfg := resolve(`FROM debian
+LABEL dis.runtime="runsc"
+LABEL dis.annotation.dev.gvisor.flag.host-uds="open"
+LABEL dis.annotation.example.note="two words"`)
+		Expect(cfg.Annotations).To(Equal(map[string]string{
+			"dev.gvisor.flag.host-uds": "open",
+			"example.note":             "two words",
+		}))
+	})
+
 	It("reads dis.tmpfs as a list of container paths, ignoring blanks", func() {
 		config := resolve("FROM ubuntu:22.04\nLABEL dis.tmpfs=\"/tmp, /cache,\"\n")
 		Expect(config.Tmpfs).To(Equal([]string{"/tmp", "/cache"}))
