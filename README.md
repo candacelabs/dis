@@ -139,7 +139,7 @@ There is no configuration file. Everything is a Dockerfile `LABEL`:
 | `dis.annotation.<key>` | `dis.annotation.dev.gvisor.flag.debug="true"` | Pass `<key>` and its value to the OCI runtime (Docker API 1.43+). |
 | `dis.ports` | `"3000,5173,8080"` | Ports to forward from container |
 | `dis.env` | `"NODE_ENV=development,DEBUG=1"` | Environment variables |
-| `dis.mounts` | `"./data:/data,./config:/etc/app"` | Additional bind mounts |
+| `dis.mounts` | `"project_data:/data,/opt/config:/etc/app"` | A bare source name selects a Docker volume. Use an absolute path for a bind mount. |
 | `dis.tmpfs` | `"/tmp,/home/dev/.cache"` | Container paths mounted in memory: readable, writable and executable by every user, emptied when the container stops |
 | `dis.shell` | `"/bin/zsh"` | Default shell for `dis shell` |
 | `dis.post_create` | `"npm install && npm run setup"` | Run once after container creation |
@@ -180,6 +180,7 @@ volumes that `dis up` labeled for this project, including shell history.**
 dis clean
 ```
 
+Explicitly named volumes in `dis.mounts` do not get `dis` ownership labels.
 You can run it again safely. It leaves your workspace and other bind mounts
 untouched and never runs a global Docker prune. Older versions of `dis` left
 volumes unlabeled. Clean preserves those shell history volumes and any

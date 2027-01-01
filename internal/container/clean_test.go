@@ -125,3 +125,18 @@ var _ = Describe("project cleanup", func() {
 		}))
 	})
 })
+
+var _ = Describe("Explicit dis.mounts", func() {
+	It("keeps named volumes separate from managed volumes and bind mounts", func() {
+		cfg := &Config{ExtraMounts: []Mount{
+			{Source: "project_data", Target: "/data"},
+			{Source: "/host/files", Target: "/files", ReadOnly: true},
+		}}
+		mounts, _, err := NewManagerWithClient(cfg, nil).assembleMounts()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(mounts).To(ContainElements(
+			mount.Mount{Type: mount.TypeVolume, Source: "project_data", Target: "/data"},
+			mount.Mount{Type: mount.TypeBind, Source: "/host/files", Target: "/files", ReadOnly: true},
+		))
+	})
+})

@@ -29,7 +29,7 @@ type EnvVar struct {
 	Value string
 }
 
-// Mount represents a bind mount from host to container.
+// Mount maps a host path or a named Docker volume into the container.
 type Mount struct {
 	Source   string
 	Target   string
@@ -481,8 +481,14 @@ func (m *Manager) assembleMounts() ([]mount.Mount, []string, error) {
 
 	// 5. Extra mounts from config.
 	for _, em := range m.config.ExtraMounts {
+		kind := mount.TypeBind
+		if em.Source != "" && !strings.Contains(em.Source, "/") {
+			// Explicit volume names can refer to data owned by another project.
+			// Leave them out of dis clean's managed volumes.
+			kind = mount.TypeVolume
+		}
 		allMounts = append(allMounts, mount.Mount{
-			Type:     mount.TypeBind,
+			Type:     kind,
 			Source:   em.Source,
 			Target:   em.Target,
 			ReadOnly: em.ReadOnly,

@@ -33,7 +33,7 @@ type EnvVar struct {
 	Value string
 }
 
-// Mount represents a bind mount from host to container.
+// Mount maps a host path or a named Docker volume into the container.
 type Mount struct {
 	Source   string
 	Target   string
