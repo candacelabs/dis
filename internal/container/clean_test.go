@@ -128,15 +128,24 @@ var _ = Describe("project cleanup", func() {
 
 var _ = Describe("Explicit dis.mounts", func() {
 	It("keeps named volumes separate from managed volumes and bind mounts", func() {
-		cfg := &Config{ExtraMounts: []Mount{
-			{Source: "project_data", Target: "/data"},
-			{Source: "/host/files", Target: "/files", ReadOnly: true},
-		}}
+		cfg := &Config{
+			DockerfilePath: "/project/.dis/Dockerfile",
+			WorkspaceDir:   "/workspace",
+			WorkspaceRO:    true,
+			ExtraMounts: []Mount{
+				{Source: "project_data", Target: "/data", ReadOnly: true},
+				{Source: "./socket", Target: "/workspace/socket"},
+			},
+		}
 		mounts, _, err := NewManagerWithClient(cfg, nil).assembleMounts()
 		Expect(err).NotTo(HaveOccurred())
 		Expect(mounts).To(ContainElements(
-			mount.Mount{Type: mount.TypeVolume, Source: "project_data", Target: "/data"},
-			mount.Mount{Type: mount.TypeBind, Source: "/host/files", Target: "/files", ReadOnly: true},
+			mount.Mount{Type: mount.TypeBind, Source: "/project", Target: "/workspace", ReadOnly: true},
+			mount.Mount{Type: mount.TypeVolume, Source: "project_data", Target: "/data", ReadOnly: true},
+			mount.Mount{Type: mount.TypeBind, Source: "/project/socket", Target: "/workspace/socket"},
 		))
+		host := &containertypes.HostConfig{Mounts: mounts}
+		addImageVolumes(host, map[string]struct{}{"/data": {}}, cfg.managedLabels())
+		Expect(host.Mounts).To(HaveLen(len(mounts)))
 	})
 })

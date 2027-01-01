@@ -23,6 +23,19 @@ var _ = Describe("Dockerfile labels", func() {
 		Expect(resolve("FROM ubuntu\nLABEL dis.runtime=\"runsc\"\n").Runtime).To(Equal("runsc"))
 	})
 
+	It("reads the workspace and extra mount modes independently", func() {
+		Expect(resolve("FROM debian").WorkspaceRO).To(BeFalse())
+		cfg := resolve(`FROM debian
+LABEL dis.workspace="/workspace:ro"
+LABEL dis.mounts="db_data:/data:ro,./socket:/workspace/socket"`)
+		Expect(cfg.WorkspaceDir).To(Equal("/workspace"))
+		Expect(cfg.WorkspaceRO).To(BeTrue())
+		Expect(cfg.ExtraMounts).To(ConsistOf(
+			Mount{Source: "db_data", Target: "/data", ReadOnly: true},
+			Mount{Source: "./socket", Target: "/workspace/socket"},
+		))
+	})
+
 	It("passes only explicitly prefixed annotations to the runtime", func() {
 		cfg := resolve(`FROM debian
 LABEL dis.runtime="runsc"

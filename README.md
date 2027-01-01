@@ -139,7 +139,8 @@ There is no configuration file. Everything is a Dockerfile `LABEL`:
 | `dis.annotation.<key>` | `dis.annotation.dev.gvisor.flag.debug="true"` | Pass `<key>` and its value to the OCI runtime (Docker API 1.43+). |
 | `dis.ports` | `"3000,5173,8080"` | Ports to forward from container |
 | `dis.env` | `"NODE_ENV=development,DEBUG=1"` | Environment variables |
-| `dis.mounts` | `"project_data:/data,/opt/config:/etc/app"` | A bare source name selects a Docker volume. Use an absolute path for a bind mount. |
+| `dis.workspace` | `"/workspace:ro"` | Project mount and working directory. Defaults to `/workspace`, writable. Append `:ro` for read-only access. |
+| `dis.mounts` | `"project_data:/data,./config:/etc/app:ro"` | A bare source name selects a Docker volume. Use `./` or an absolute path for a bind mount. Append `:ro` for read-only access. |
 | `dis.tmpfs` | `"/tmp,/home/dev/.cache"` | Container paths mounted in memory: readable, writable and executable by every user, emptied when the container stops |
 | `dis.shell` | `"/bin/zsh"` | Default shell for `dis shell` |
 | `dis.post_create` | `"npm install && npm run setup"` | Run once after container creation |

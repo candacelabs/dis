@@ -13,8 +13,9 @@ import (
 // DisConfig is the fully resolved configuration for a dis project.
 type DisConfig struct {
 	ProjectName    string
-	DockerfilePath string            // always ".dis/Dockerfile"
-	WorkspaceDir   string            // default "/workspace"
+	DockerfilePath string // always ".dis/Dockerfile"
+	WorkspaceDir   string // default "/workspace"
+	WorkspaceRO    bool
 	Runtime        string            // empty selects the Docker daemon's default
 	Annotations    map[string]string // OCI runtime annotations
 	Ports          []int
@@ -80,7 +81,7 @@ func ResolveConfig(projectRoot string) (*DisConfig, error) {
 	}
 
 	if v, ok := labels["dis.workspace"]; ok && v != "" {
-		cfg.WorkspaceDir = v
+		cfg.WorkspaceDir, cfg.WorkspaceRO = strings.CutSuffix(v, ":ro")
 	}
 
 	if v, ok := labels["dis.post_create"]; ok {
@@ -181,7 +182,6 @@ func parseEnvVars(s string) []EnvVar {
 	return envs
 }
 
-// parseMounts splits a comma-separated mount string, each item split by ":" into source/target.
 // parseTmpfs splits a comma-separated list of container paths.
 func parseTmpfs(s string) []string {
 	var paths []string
@@ -193,6 +193,7 @@ func parseTmpfs(s string) []string {
 	return paths
 }
 
+// parseMounts reads comma-separated source:target[:ro] mounts.
 func parseMounts(s string) []Mount {
 	parts := strings.Split(s, ",")
 	mounts := make([]Mount, 0, len(parts))
@@ -208,10 +209,8 @@ func parseMounts(s string) []Mount {
 			mounts = append(mounts, Mount{Source: p, Target: p})
 			continue
 		}
-		mounts = append(mounts, Mount{
-			Source: p[:colonIdx],
-			Target: p[colonIdx+1:],
-		})
+		target, ro := strings.CutSuffix(p[colonIdx+1:], ":ro")
+		mounts = append(mounts, Mount{Source: p[:colonIdx], Target: target, ReadOnly: ro})
 	}
 
 	return mounts

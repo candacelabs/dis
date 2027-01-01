@@ -43,6 +43,7 @@ type Config struct {
 	ProjectName    string
 	DockerfilePath string // e.g., "/path/to/project/.dis/Dockerfile"
 	WorkspaceDir   string // default "/workspace"
+	WorkspaceRO    bool
 	Runtime        string // Docker runtime name
 	Annotations    map[string]string
 	Ports          []int
@@ -445,9 +446,10 @@ func (m *Manager) assembleMounts() ([]mount.Mount, []string, error) {
 	// 1. Workspace bind mount: project root → /workspace
 	projectRoot := filepath.Dir(filepath.Dir(m.config.DockerfilePath)) // go up from .dis/Dockerfile
 	allMounts = append(allMounts, mount.Mount{
-		Type:   mount.TypeBind,
-		Source: projectRoot,
-		Target: m.config.WorkspaceDir,
+		Type:     mount.TypeBind,
+		Source:   projectRoot,
+		Target:   m.config.WorkspaceDir,
+		ReadOnly: m.config.WorkspaceRO,
 	})
 
 	// 2. Git credential forwarding.
@@ -482,7 +484,9 @@ func (m *Manager) assembleMounts() ([]mount.Mount, []string, error) {
 	// 5. Extra mounts from config.
 	for _, em := range m.config.ExtraMounts {
 		kind := mount.TypeBind
-		if em.Source != "" && !strings.Contains(em.Source, "/") {
+		if strings.HasPrefix(em.Source, "./") {
+			em.Source = filepath.Join(projectRoot, em.Source)
+		} else if em.Source != "" && !strings.Contains(em.Source, "/") {
 			// Explicit volume names can refer to data owned by another project.
 			// Leave them out of dis clean's managed volumes.
 			kind = mount.TypeVolume
