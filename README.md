@@ -135,6 +135,7 @@ There is no configuration file. Everything is a Dockerfile `LABEL`:
 
 | Label | Example | Description |
 |-------|---------|-------------|
+| `dis.runtime` | `"runsc"` | Docker runtime for the dev container. Omit for the daemon's default. |
 | `dis.ports` | `"3000,5173,8080"` | Ports to forward from container |
 | `dis.env` | `"NODE_ENV=development,DEBUG=1"` | Environment variables |
 | `dis.mounts` | `"./data:/data,./config:/etc/app"` | Additional bind mounts |
@@ -143,6 +144,12 @@ There is no configuration file. Everything is a Dockerfile `LABEL`:
 | `dis.post_create` | `"npm install && npm run setup"` | Run once after container creation |
 
 No labels? Sensible defaults. `dis` works with a bare Dockerfile.
+
+To run the dev container under gVisor, register `runsc` with Docker and add
+`LABEL dis.runtime="runsc"` to `.dis/Dockerfile`. Run `dis up`, then check
+`dis status` for the runtime Docker actually used. Image builds still use
+Docker's builder. If you change the runtime, run `dis down` and `dis up` to
+recreate the container. An unavailable runtime causes creation to fail.
 
 ## Commands
 

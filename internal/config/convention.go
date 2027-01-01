@@ -15,6 +15,7 @@ type DisConfig struct {
 	ProjectName    string
 	DockerfilePath string // always ".dis/Dockerfile"
 	WorkspaceDir   string // default "/workspace"
+	Runtime        string // empty selects the Docker daemon's default
 	Ports          []int
 	EnvVars        []EnvVar
 	ExtraMounts    []Mount
@@ -58,6 +59,7 @@ func ResolveConfig(projectRoot string) (*DisConfig, error) {
 		ProjectName:    projectName,
 		DockerfilePath: dockerfilePath,
 		WorkspaceDir:   "/workspace",
+		Runtime:        strings.TrimSpace(labels["dis.runtime"]),
 		Shell:          "/bin/bash",
 		ImageName:      "dis-" + projectName,
 		ContainerName:  "dis-" + projectName + "-dev",

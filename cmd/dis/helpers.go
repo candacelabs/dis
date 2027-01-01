@@ -52,6 +52,7 @@ func toContainerConfig(cfg *config.DisConfig) *container.Config {
 		ProjectName:    cfg.ProjectName,
 		DockerfilePath: cfg.DockerfilePath,
 		WorkspaceDir:   cfg.WorkspaceDir,
+		Runtime:        cfg.Runtime,
 		Ports:          cfg.Ports,
 		EnvVars:        envVars,
 		ExtraMounts:    mounts,

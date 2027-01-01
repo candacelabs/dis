@@ -43,6 +43,7 @@ type Config struct {
 	ProjectName    string
 	DockerfilePath string // e.g., "/path/to/project/.dis/Dockerfile"
 	WorkspaceDir   string // default "/workspace"
+	Runtime        string // Docker runtime name
 	Ports          []int
 	EnvVars        []EnvVar
 	ExtraMounts    []Mount
@@ -64,6 +65,7 @@ type ContainerStatus struct {
 	ContainerName string
 	State         string // "running", "stopped", "not_found"
 	Image         string
+	Runtime       string
 	Ports         []int
 	Mounts        []string
 	Uptime        string
@@ -159,6 +161,7 @@ func (m *Manager) Up(ctx context.Context) error {
 	}
 
 	hostCfg := &containertypes.HostConfig{
+		Runtime:      m.config.Runtime,
 		Mounts:       mounts,
 		PortBindings: portMap,
 		Tmpfs:        tmpfsMounts(m.config.Tmpfs),
@@ -306,6 +309,10 @@ func (m *Manager) Status(ctx context.Context) (*ContainerStatus, error) {
 	if info.State != nil && info.State.Running {
 		state = "running"
 	}
+	var runtime string
+	if info.HostConfig != nil {
+		runtime = info.HostConfig.Runtime
+	}
 
 	// Extract port numbers from bindings.
 	var ports []int
@@ -337,6 +344,7 @@ func (m *Manager) Status(ctx context.Context) (*ContainerStatus, error) {
 		ContainerName: m.config.ContainerName,
 		State:         state,
 		Image:         info.Image,
+		Runtime:       runtime,
 		Ports:         ports,
 		Mounts:        mountPaths,
 		Uptime:        uptime,
@@ -408,7 +416,7 @@ func (m *Manager) NeedsRebuild(ctx context.Context) (bool, string, error) {
 	return false, "", nil
 }
 
-// IsRunning returns true if the container exists and is in running state.
+// IsRunning checks the runtime before up, run or shell reuses a container.
 func (m *Manager) IsRunning(ctx context.Context) (bool, error) {
 	info, err := m.client.ContainerInspect(ctx, m.config.ContainerName)
 	if err != nil {
@@ -418,7 +426,13 @@ func (m *Manager) IsRunning(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("failed to inspect container: %w", err)
 	}
 
-	return info.State != nil && info.State.Running, nil
+	if info.State == nil || !info.State.Running {
+		return false, nil
+	}
+	if want := m.config.Runtime; want != "" && (info.HostConfig == nil || info.HostConfig.Runtime != want) {
+		return false, fmt.Errorf("%s is not using Docker runtime %q. Run 'dis down' and 'dis up' to recreate it", m.config.ContainerName, want)
+	}
+	return true, nil
 }
 
 // assembleMounts constructs all mount points and returns any extra env vars from forwarding.

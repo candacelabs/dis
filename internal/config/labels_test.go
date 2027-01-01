@@ -8,7 +8,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-var _ = Describe("ResolveConfig and dis.tmpfs", func() {
+var _ = Describe("Dockerfile labels", func() {
 	resolve := func(dockerfile string) *DisConfig {
 		project := filepath.Join(GinkgoT().TempDir(), "memory-project")
 		Expect(os.MkdirAll(filepath.Join(project, ".dis"), 0o755)).To(Succeed())
@@ -18,7 +18,12 @@ var _ = Describe("ResolveConfig and dis.tmpfs", func() {
 		return config
 	}
 
-	It("reads the label as a list of container paths, ignoring blanks", func() {
+	It("selects a Docker runtime only when requested", func() {
+		Expect(resolve("FROM ubuntu\n").Runtime).To(BeEmpty())
+		Expect(resolve("FROM ubuntu\nLABEL dis.runtime=\"runsc\"\n").Runtime).To(Equal("runsc"))
+	})
+
+	It("reads dis.tmpfs as a list of container paths, ignoring blanks", func() {
 		config := resolve("FROM ubuntu:22.04\nLABEL dis.tmpfs=\"/tmp, /cache,\"\n")
 		Expect(config.Tmpfs).To(Equal([]string{"/tmp", "/cache"}))
 	})
