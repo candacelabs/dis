@@ -29,7 +29,7 @@ type EnvVar struct {
 	Value string
 }
 
-// Mount represents a bind mount from host to container.
+// Mount maps a host path or a named Docker volume into the container.
 type Mount struct {
 	Source   string
 	Target   string
@@ -43,6 +43,9 @@ type Config struct {
 	ProjectName    string
 	DockerfilePath string // e.g., "/path/to/project/.dis/Dockerfile"
 	WorkspaceDir   string // default "/workspace"
+	WorkspaceRO    bool
+	Runtime        string // Docker runtime name
+	Annotations    map[string]string
 	Ports          []int
 	EnvVars        []EnvVar
 	ExtraMounts    []Mount
@@ -64,6 +67,7 @@ type ContainerStatus struct {
 	ContainerName string
 	State         string // "running", "stopped", "not_found"
 	Image         string
+	Runtime       string
 	Ports         []int
 	Mounts        []string
 	Uptime        string
@@ -159,6 +163,8 @@ func (m *Manager) Up(ctx context.Context) error {
 	}
 
 	hostCfg := &containertypes.HostConfig{
+		Runtime:      m.config.Runtime,
+		Annotations:  m.config.Annotations,
 		Mounts:       mounts,
 		PortBindings: portMap,
 		Tmpfs:        tmpfsMounts(m.config.Tmpfs),
@@ -306,6 +312,10 @@ func (m *Manager) Status(ctx context.Context) (*ContainerStatus, error) {
 	if info.State != nil && info.State.Running {
 		state = "running"
 	}
+	var runtime string
+	if info.HostConfig != nil {
+		runtime = info.HostConfig.Runtime
+	}
 
 	// Extract port numbers from bindings.
 	var ports []int
@@ -337,6 +347,7 @@ func (m *Manager) Status(ctx context.Context) (*ContainerStatus, error) {
 		ContainerName: m.config.ContainerName,
 		State:         state,
 		Image:         info.Image,
+		Runtime:       runtime,
 		Ports:         ports,
 		Mounts:        mountPaths,
 		Uptime:        uptime,
@@ -408,7 +419,7 @@ func (m *Manager) NeedsRebuild(ctx context.Context) (bool, string, error) {
 	return false, "", nil
 }
 
-// IsRunning returns true if the container exists and is in running state.
+// IsRunning checks the runtime and read-only mounts before reusing a container.
 func (m *Manager) IsRunning(ctx context.Context) (bool, error) {
 	info, err := m.client.ContainerInspect(ctx, m.config.ContainerName)
 	if err != nil {
@@ -418,7 +429,30 @@ func (m *Manager) IsRunning(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("failed to inspect container: %w", err)
 	}
 
-	return info.State != nil && info.State.Running, nil
+	if info.State == nil || !info.State.Running {
+		return false, nil
+	}
+	if want := m.config.Runtime; want != "" && (info.HostConfig == nil || info.HostConfig.Runtime != want) {
+		return false, fmt.Errorf("%s is not using Docker runtime %q. Run 'dis down' and 'dis up' to recreate it", m.config.ContainerName, want)
+	}
+	required := make(map[string]bool)
+	if m.config.WorkspaceRO {
+		required[filepath.Clean(m.config.WorkspaceDir)] = true
+	}
+	for _, extra := range m.config.ExtraMounts {
+		if extra.ReadOnly {
+			required[filepath.Clean(extra.Target)] = true
+		}
+	}
+	for _, actual := range info.Mounts {
+		if !actual.RW {
+			delete(required, filepath.Clean(actual.Destination))
+		}
+	}
+	for target := range required {
+		return false, fmt.Errorf("%s needs a read-only mount at %s. Run 'dis down' and 'dis up' to recreate it", m.config.ContainerName, target)
+	}
+	return true, nil
 }
 
 // assembleMounts constructs all mount points and returns any extra env vars from forwarding.
@@ -429,9 +463,10 @@ func (m *Manager) assembleMounts() ([]mount.Mount, []string, error) {
 	// 1. Workspace bind mount: project root → /workspace
 	projectRoot := filepath.Dir(filepath.Dir(m.config.DockerfilePath)) // go up from .dis/Dockerfile
 	allMounts = append(allMounts, mount.Mount{
-		Type:   mount.TypeBind,
-		Source: projectRoot,
-		Target: m.config.WorkspaceDir,
+		Type:     mount.TypeBind,
+		Source:   projectRoot,
+		Target:   m.config.WorkspaceDir,
+		ReadOnly: m.config.WorkspaceRO,
 	})
 
 	// 2. Git credential forwarding.
@@ -465,12 +500,19 @@ func (m *Manager) assembleMounts() ([]mount.Mount, []string, error) {
 
 	// 5. Extra mounts from config.
 	for _, em := range m.config.ExtraMounts {
-		allMounts = append(allMounts, mount.Mount{
-			Type:     mount.TypeBind,
-			Source:   em.Source,
-			Target:   em.Target,
-			ReadOnly: em.ReadOnly,
-		})
+		spec := mount.Mount{Type: mount.TypeBind, Source: em.Source, Target: em.Target, ReadOnly: em.ReadOnly}
+		if strings.HasPrefix(em.Source, "./") {
+			spec.Source = filepath.Join(projectRoot, em.Source)
+		} else if em.Source != "" && !strings.Contains(em.Source, "/") {
+			// Explicit volume names can refer to data owned by another project.
+			// Leave them out of dis clean's managed volumes.
+			spec.Type = mount.TypeVolume
+			if em.ReadOnly {
+				// Docker otherwise seeds an empty volume from the image before mounting it.
+				spec.VolumeOptions = &mount.VolumeOptions{NoCopy: true}
+			}
+		}
+		allMounts = append(allMounts, spec)
 	}
 
 	return allMounts, allEnv, nil

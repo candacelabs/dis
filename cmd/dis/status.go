@@ -22,6 +22,9 @@ var statusCmd = &cobra.Command{
 		fmt.Println("📦 dis status")
 		fmt.Printf("   Container: %s\n", status.ContainerName)
 		fmt.Printf("   State:     %s\n", status.State)
+		if status.Runtime != "" {
+			fmt.Printf("   Runtime:   %s\n", status.Runtime)
+		}
 
 		if status.Image != "" {
 			fmt.Printf("   Image:     %s\n", status.Image)
